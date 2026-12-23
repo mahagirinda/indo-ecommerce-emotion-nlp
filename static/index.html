@@ -1,0 +1,2082 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analisis Emosi &amp; Nada Ulasan Produk — NLP</title>
+  <link rel="icon" type="image/png" href="/static/logo-pnb.png" />
+  <link rel="shortcut icon" type="image/png" href="/static/logo-pnb.png" />
+  <link rel="apple-touch-icon" href="/static/logo-pnb.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-subtle: #f9fafb;
+      --border: #e5e7eb;
+      --border-strong: #d1d5db;
+      --ink: #111827;
+      --ink-secondary: #4b5563;
+      --ink-muted: #6b7280;
+      --accent: #1e3a8a;
+      --accent-hover: #172e6e;
+      --accent-soft: #eff4ff;
+      --radius: 8px;
+      --radius-sm: 6px;
+      --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 15.5px;
+      line-height: 1.55;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ===== TOP NAVIGATION BAR (DESKTOP-FIRST) ===== */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      height: 64px;
+    }
+
+    .topbar-inner {
+      max-width: 1360px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 28px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 32px;
+      height: 32px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.25;
+      min-width: 0;
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-sub {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    /* Centered Segmented Tabs */
+    .nav-tabs {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: inherit;
+      font-size: 14.5px;
+      font-weight: 500;
+      padding: 7px 18px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+      white-space: nowrap;
+    }
+
+    .tab-btn:hover {
+      color: var(--ink);
+    }
+
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08);
+    }
+
+    /* Right Hover Metadata Triggers */
+    .topbar-meta {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .meta-hover {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .meta-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 13px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: default;
+      transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+    }
+
+    .meta-hover:hover .meta-trigger,
+    .meta-hover:focus-within .meta-trigger {
+      border-color: var(--border-strong);
+      background: var(--surface-subtle);
+      color: var(--ink);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #d97706;
+      flex-shrink: 0;
+    }
+
+    .status-dot.ready {
+      background: #16a34a;
+    }
+
+    .status-dot.error {
+      background: #dc2626;
+    }
+
+    /* Hover Popover Card */
+    .meta-popover {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 350px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: 0 10px 28px rgba(17, 24, 39, 0.10);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-4px);
+      transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+      z-index: 60;
+      pointer-events: none;
+    }
+
+    /* Invisible bridge so cursor can move from trigger to popover smoothly */
+    .meta-popover::before {
+      content: "";
+      position: absolute;
+      top: -10px;
+      left: 0;
+      right: 0;
+      height: 10px;
+    }
+
+    .meta-hover:hover .meta-popover,
+    .meta-hover:focus-within .meta-popover {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .popover-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      margin-bottom: 10px;
+    }
+
+    .popover-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      padding: 6px 0;
+      border-bottom: 1px solid #f3f4f6;
+      font-size: 13.5px;
+    }
+
+    .popover-row:last-of-type {
+      border-bottom: none;
+    }
+
+    .popover-key {
+      color: var(--ink-muted);
+      flex-shrink: 0;
+    }
+
+    .popover-val {
+      color: var(--ink);
+      font-weight: 500;
+      text-align: right;
+      word-break: break-word;
+    }
+
+    .popover-val.mono {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+    }
+
+    .popover-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    .popover-link:hover {
+      text-decoration: underline;
+    }
+
+    /* ===== MAIN WORKSPACE ===== */
+    .workspace {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 24px 28px 56px;
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    /* Base Panel */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-title {
+      font-size: 15.5px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .panel-sub {
+      font-size: 13.5px;
+      color: var(--ink-muted);
+    }
+
+    .panel-body {
+      padding: 20px;
+    }
+
+    /* ===== TAB 1: DESKTOP 2-COLUMN SPLIT ===== */
+    .single-layout {
+      display: grid;
+      grid-template-columns: 450px minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .sticky-col {
+      position: sticky;
+      top: 84px;
+    }
+
+    textarea,
+    input[type="text"],
+    select {
+      width: 100%;
+      font-family: inherit;
+      font-size: 15px;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 11px 13px;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    textarea:focus,
+    input[type="text"]:focus,
+    select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.10);
+    }
+
+    textarea {
+      min-height: 185px;
+      resize: vertical;
+      line-height: 1.6;
+    }
+
+    .samples-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    .samples-label {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin-right: 2px;
+    }
+
+    .sample-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--ink-secondary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+    }
+
+    .sample-btn:hover {
+      border-color: var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    .form-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid #f3f4f6;
+    }
+
+    .mono-meta {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 40px;
+      padding: 0 18px;
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 14.5px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--surface-subtle);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink-muted);
+      height: auto;
+      padding: 3px 8px;
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+
+    .btn-ghost:hover {
+      color: var(--ink);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .alert {
+      display: none;
+      margin-top: 12px;
+      padding: 11px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+    }
+
+    .alert.show {
+      display: block;
+    }
+
+    /* Empty State (Right Column) */
+    .empty-state {
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+      padding: 68px 32px;
+      text-align: center;
+    }
+
+    .empty-title {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+
+    .empty-desc {
+      font-size: 14.5px;
+      color: var(--ink-muted);
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    /* Result Header & Metrics */
+    .result-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .result-top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .label-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 11px;
+      border-radius: 5px;
+      font-size: 13.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .label-tag-lg {
+      font-size: 16px;
+      padding: 6px 14px;
+    }
+
+    .label-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .conf-group {
+      display: flex;
+      align-items: baseline;
+      gap: 24px;
+    }
+
+    .stat-inline {
+      text-align: right;
+    }
+
+    .stat-inline-label {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+    }
+
+    .stat-inline-val {
+      font-family: var(--font-mono);
+      font-size: 26px;
+      font-weight: 600;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+
+    .stat-inline-val.sm {
+      font-size: 19px;
+    }
+
+    .result-inner-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+    }
+
+    .result-col {
+      padding: 20px;
+    }
+
+    .result-col + .result-col {
+      border-left: 1px solid var(--border);
+    }
+
+    .section-eyebrow {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      margin-bottom: 12px;
+    }
+
+    /* Precision Progress Bars */
+    .score-item {
+      margin-bottom: 12px;
+    }
+
+    .score-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .score-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 14px;
+      margin-bottom: 5px;
+    }
+
+    .score-name {
+      color: var(--ink-secondary);
+      font-weight: 500;
+    }
+
+    .score-name.top {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .score-num {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bar-track {
+      height: 7px;
+      background: #eef0f4;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.35s ease;
+    }
+
+    /* Cleaned text & Keywords */
+    .cleaned-block {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 11px 13px;
+      font-size: 14.5px;
+      color: var(--ink);
+      margin-bottom: 16px;
+      word-break: break-word;
+    }
+
+    .kw-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .kw-item {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 4px 10px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .kw-score {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    /* Lower Desktop 2-Column: Preprocessing & Cosine Similarity */
+    .nlp-detail-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .step-row {
+      padding: 11px 0;
+      border-bottom: 1px solid #f3f4f6;
+    }
+
+    .step-row:first-child {
+      padding-top: 0;
+    }
+
+    .step-row:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .step-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 7px;
+    }
+
+    .step-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    .token-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .token {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: #374151;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 2px 7px;
+    }
+
+    .token.stem {
+      background: var(--accent-soft);
+      border-color: #c7d7fe;
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    /* Cosine Similarity List */
+    .sim-item {
+      padding: 12px 0;
+      border-bottom: 1px solid #f3f4f6;
+    }
+
+    .sim-item:first-child {
+      padding-top: 0;
+    }
+
+    .sim-item:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .sim-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .sim-score {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-meta {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    .sim-quote {
+      font-size: 14.5px;
+      color: var(--ink);
+      margin-bottom: 5px;
+      word-break: break-word;
+    }
+
+    .sim-product {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      margin-bottom: 7px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ===== TAB 2: CSV WORKSPACE (DESKTOP-FIRST) ===== */
+    .csv-controls {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .dropzone {
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface-subtle);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .dropzone-main {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 4px;
+    }
+
+    .dropzone-hint {
+      font-size: 13.5px;
+      color: var(--ink-muted);
+    }
+
+    .file-pill {
+      margin-top: 9px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--accent);
+      background: #ffffff;
+      border: 1px solid #c7d7fe;
+      padding: 4px 11px;
+      border-radius: 4px;
+    }
+
+    .csv-form-right {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .csv-fields {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1fr;
+      gap: 10px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      margin-bottom: 5px;
+    }
+
+    .csv-btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Unified 4-Cell KPI Strip */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-top: 16px;
+      margin-bottom: 16px;
+    }
+
+    .kpi-cell {
+      padding: 18px 20px;
+    }
+
+    .kpi-cell + .kpi-cell {
+      border-left: 1px solid var(--border);
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      margin-bottom: 6px;
+    }
+
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 600;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-sub {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Charts Row */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .chart-box {
+      position: relative;
+      height: 270px;
+    }
+
+    /* Global Keywords Row */
+    .kw-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 14px 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 16px;
+    }
+
+    .kw-bar-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+      margin-right: 4px;
+    }
+
+    /* Table */
+    .table-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .table-tools-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .table-tools-right input,
+    .table-tools-right select {
+      width: auto;
+      height: 38px;
+      padding: 0 12px;
+      font-size: 14px;
+    }
+
+    .table-tools-right input {
+      width: 250px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14.5px;
+    }
+
+    thead th {
+      background: var(--surface-subtle);
+      color: var(--ink-muted);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      text-align: left;
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 12px 16px;
+      border-bottom: 1px solid #f3f4f6;
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: #fafbfc;
+    }
+
+    .cell-review {
+      max-width: 480px;
+      word-break: break-word;
+    }
+
+    .cell-sub {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin-top: 4px;
+    }
+
+    .cell-num {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #ffffff;
+      border-radius: 50%;
+      animation: spin 0.65s linear infinite;
+    }
+
+    .btn-secondary .spinner {
+      border-color: rgba(17, 24, 39, 0.2);
+      border-top-color: var(--ink);
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Responsive fallback below desktop */
+    @media (max-width: 1080px) {
+      .single-layout {
+        grid-template-columns: 1fr;
+      }
+      .sticky-col {
+        position: static;
+      }
+      .nlp-detail-grid,
+      .csv-controls,
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 780px) {
+      .topbar-inner {
+        grid-template-columns: auto auto;
+        padding: 0 16px;
+      }
+      .brand-sub,
+      .topbar-meta {
+        display: none;
+      }
+      .workspace {
+        padding: 16px;
+      }
+      .result-inner-grid,
+      .kpi-strip,
+      .csv-fields {
+        grid-template-columns: 1fr;
+      }
+      .result-col + .result-col,
+      .kpi-cell + .kpi-cell {
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- TOP NAVIGATION BAR -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="/static/logo-pnb.png" alt="Logo Politeknik Negeri Bali" class="brand-logo" />
+        <div class="brand-text">
+          <span class="brand-title">Analisis Emosi Ulasan Produk</span>
+          <span class="brand-sub">Politeknik Negeri Bali &middot; Natural Language Processing</span>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Mode Analisis">
+        <button class="tab-btn active" data-tab="single" role="tab" aria-selected="true">
+          Input Teks
+        </button>
+        <button class="tab-btn" data-tab="csv" role="tab" aria-selected="false">
+          Upload CSV
+        </button>
+      </nav>
+
+      <div class="topbar-meta">
+        <!-- Hover Info: Model -->
+        <div class="meta-hover" tabindex="0">
+          <button type="button" class="meta-trigger" aria-label="Informasi Model NLP">
+            <span class="status-dot" id="apiStatusDot"></span>
+            <span id="apiStatusLabel">Model</span>
+          </button>
+          <div class="meta-popover" role="tooltip">
+            <div class="popover-title">Pretrained Model NLP</div>
+            <div class="popover-row">
+              <span class="popover-key">Status</span>
+              <span class="popover-val" id="popModelStatus">Memeriksa...</span>
+            </div>
+            <div class="popover-row">
+              <span class="popover-key">Model</span>
+              <span class="popover-val mono" id="popModelName">w11wo/indonesian-roberta-base-prdect-id</span>
+            </div>
+            <div class="popover-row">
+              <span class="popover-key">Arsitektur</span>
+              <span class="popover-val">RoBERTa Base &middot; PRDECT-ID</span>
+            </div>
+            <div class="popover-row">
+              <span class="popover-key">Komputasi</span>
+              <span class="popover-val mono" id="popModelDevice">cpu</span>
+            </div>
+            <a
+              id="popModelLink"
+              class="popover-link"
+              href="https://huggingface.co/w11wo/indonesian-roberta-base-prdect-id"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Buka di Hugging Face &#8599;
+            </a>
+          </div>
+        </div>
+
+        <!-- Hover Info: Dataset -->
+        <div class="meta-hover" tabindex="0">
+          <button type="button" class="meta-trigger" aria-label="Informasi Dataset">
+            <span>Dataset</span>
+          </button>
+          <div class="meta-popover" role="tooltip">
+            <div class="popover-title">Dataset &amp; Korpus TF-IDF</div>
+            <div class="popover-row">
+              <span class="popover-key">File Utama</span>
+              <span class="popover-val mono" id="popDatasetFile">tokopedia-product-reviews-2019.csv</span>
+            </div>
+            <div class="popover-row">
+              <span class="popover-key">Korpus Terindeks</span>
+              <span class="popover-val mono" id="popCorpusCount">-</span>
+            </div>
+            <div class="popover-row">
+              <span class="popover-key">Kolom Ulasan</span>
+              <span class="popover-val mono">text</span>
+            </div>
+            <div class="popover-row">
+              <span class="popover-key">Peran</span>
+              <span class="popover-val">Corpus TF-IDF, Cosine Similarity &amp; Uji CSV</span>
+            </div>
+            <div class="popover-row">
+              <span class="popover-key">Sampel Uji</span>
+              <span class="popover-val mono">sample_reviews.csv (15 baris)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- ===== TAB 1: INPUT TEKS ===== -->
+    <section id="tab-single" class="tab-panel active">
+      <div class="single-layout">
+        <!-- Left Column: Input -->
+        <div class="panel sticky-col">
+          <div class="panel-header">
+            <div>
+              <div class="panel-title">Teks Ulasan Produk</div>
+              <div class="panel-sub">Masukkan ulasan berbahasa Indonesia untuk dideteksi emosinya</div>
+            </div>
+            <button type="button" class="btn btn-ghost" id="clearTextBtn">Bersihkan</button>
+          </div>
+          <div class="panel-body">
+            <form id="singleForm">
+              <textarea
+                id="reviewInput"
+                placeholder="Ketik atau tempel ulasan produk e-commerce di sini..."
+              ></textarea>
+
+              <div class="samples-row">
+                <span class="samples-label">Contoh:</span>
+                <button type="button" class="sample-btn" data-sample="Paket rapi, barang bagus sesuai deskripsi, pengiriman super cepat dan respon penjual ramah banget!">
+                  Positif
+                </button>
+                <button type="button" class="sample-btn" data-sample="Suka banget sama produknya, kualitas ori dan nyaman dipakai, bakal langganan terus di toko ini!">
+                  Sangat Positif
+                </button>
+                <button type="button" class="sample-btn" data-sample="Penjual tidak bertanggung jawab! Barang datang rusak parah dan karatan, komplain tidak dibalas sama sekali!!!">
+                  Marah
+                </button>
+                <button type="button" class="sample-btn" data-sample="Kecewa banget baru dipakai sekali langsung copot dan tidak sesuai gambar di deskripsi.">
+                  Kecewa
+                </button>
+                <button type="button" class="sample-btn" data-sample="Barang sudah diterima, lumayan lah standar sesuai harga.">
+                  Netral
+                </button>
+              </div>
+
+              <div class="form-actions">
+                <span class="mono-meta" id="inputCounter">0 kata &middot; 0 karakter</span>
+                <button type="submit" class="btn btn-primary" id="analyzeTextBtn">
+                  <span>Analisis Ulasan</span>
+                </button>
+              </div>
+              <div class="alert" id="singleError"></div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Right Column: Analysis Results -->
+        <div>
+          <div id="singleEmptyState" class="empty-state">
+            <div class="empty-title">Belum ada ulasan yang dianalisis</div>
+            <div class="empty-desc">
+              Masukkan satu teks ulasan di panel kiri atau pilih salah satu contoh cepat untuk melihat
+              klasifikasi emosi, rincian skor, bobot TF-IDF korpus, tahapan preprocessing, dan ulasan terdekat.
+            </div>
+          </div>
+
+          <div id="singleResultWrap" class="result-stack hidden">
+            <!-- Core Prediction Panel -->
+            <div class="panel">
+              <div class="result-top-bar">
+                <div>
+                  <div class="section-eyebrow" style="margin-bottom: 6px;">Emosi Terdeteksi</div>
+                  <div id="singleBadgeWrap"></div>
+                </div>
+                <div class="conf-group">
+                  <div class="stat-inline">
+                    <div class="stat-inline-label">Jumlah Kata</div>
+                    <div class="stat-inline-val sm" id="singleWordCount">0</div>
+                  </div>
+                  <div class="stat-inline">
+                    <div class="stat-inline-label">Confidence</div>
+                    <div class="stat-inline-val" id="singleConfidence">0.00%</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="result-inner-grid">
+                <div class="result-col">
+                  <div class="section-eyebrow">Rincian Skor Kategori (all_scores)</div>
+                  <div id="singleAllScores"></div>
+                </div>
+
+                <div class="result-col">
+                  <div class="section-eyebrow">Teks Bersih (cleaned_text)</div>
+                  <div class="cleaned-block" id="singleCleanedText">-</div>
+
+                  <div class="section-eyebrow" id="singleKeywordsLabel">Kata Kunci Pemicu (TF-IDF)</div>
+                  <div class="kw-list" id="singleKeywords"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Preprocessing Pipeline & Cosine Similarity -->
+            <div class="nlp-detail-grid">
+              <div class="panel">
+                <div class="panel-header">
+                  <div>
+                    <div class="panel-title">Tahapan Preprocessing NLP</div>
+                    <div class="panel-sub">Tokenisasi &rarr; Case Folding &rarr; Slang &rarr; Filtering &rarr; Stemming</div>
+                  </div>
+                </div>
+                <div class="panel-body" id="singlePreprocessingSteps"></div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <div>
+                    <div class="panel-title">Ulasan Terdekat (Cosine Similarity)</div>
+                    <div class="panel-sub">Top-3 kemiripan vektor TF-IDF pada dataset Tokopedia</div>
+                  </div>
+                </div>
+                <div class="panel-body" id="singleSimilarReviews"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== TAB 2: UPLOAD CSV ===== -->
+    <section id="tab-csv" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <div class="panel-title">Analisis Massal File CSV</div>
+            <div class="panel-sub">Unggah file .csv berisi kumpulan ulasan produk atau uji langsung sampel dari dataset lokal</div>
+          </div>
+        </div>
+        <div class="panel-body">
+          <form id="csvForm">
+            <div class="csv-controls">
+              <div class="dropzone" id="csvDropzone">
+                <input type="file" id="csvFileInput" accept=".csv,text/csv" class="hidden" />
+                <div class="dropzone-main">Pilih file .csv atau tarik ke area ini</div>
+                <div class="dropzone-hint">Kolom ulasan akan dideteksi otomatis (UTF-8 / Latin-1)</div>
+                <div id="selectedFileName" class="file-pill hidden"></div>
+              </div>
+
+              <div class="csv-form-right">
+                <div class="csv-fields">
+                  <div>
+                    <label class="field-label" for="columnNameInput">Nama Kolom (Opsional)</label>
+                    <input type="text" id="columnNameInput" placeholder="Otomatis (mis. text)" />
+                  </div>
+                  <div>
+                    <label class="field-label" for="maxRowsSelect">Batas Baris</label>
+                    <select id="maxRowsSelect">
+                      <option value="50">50 baris</option>
+                      <option value="100" selected>100 baris</option>
+                      <option value="200">200 baris</option>
+                      <option value="500">500 baris</option>
+                      <option value="">Semua baris</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="field-label" for="sampleModeSelect">Mode Ambil</label>
+                    <select id="sampleModeSelect">
+                      <option value="first">Baris awal</option>
+                      <option value="random">Sampel acak</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="csv-btn-row">
+                  <button type="submit" class="btn btn-primary" id="analyzeCsvBtn">
+                    <span>Analisis File CSV</span>
+                  </button>
+                  <button type="button" class="btn btn-secondary hidden" id="tokopediaQuickBtn">
+                    <span>Uji Sampel Tokopedia (50 Berimbang)</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="alert" id="csvError"></div>
+          </form>
+        </div>
+      </div>
+
+      <!-- CSV Results -->
+      <div id="csvResultsSection" class="hidden">
+        <!-- Unified 4-Cell KPI Bar -->
+        <div class="kpi-strip">
+          <div class="kpi-cell">
+            <div class="kpi-label">Total Diproses</div>
+            <div class="kpi-val" id="kpiTotal">0</div>
+            <div class="kpi-sub" id="kpiTotalSub">-</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">Rata-rata Confidence</div>
+            <div class="kpi-val" id="kpiAvgConf">0.00%</div>
+            <div class="kpi-sub">Probabilitas rata-rata model</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">Emosi Dominan</div>
+            <div id="kpiDominant" style="margin-top: 2px;">-</div>
+            <div class="kpi-sub" id="kpiDominantSub">-</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">Sumber &amp; Kolom</div>
+            <div class="kpi-val" id="kpiColumn" style="font-size: 16px; margin-top: 2px;">-</div>
+            <div class="kpi-sub" id="kpiFilename">-</div>
+          </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="charts-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <div class="panel-title">Distribusi Jumlah per Kategori</div>
+              <div class="panel-sub">Bar Chart</div>
+            </div>
+            <div class="panel-body">
+              <div class="chart-box"><canvas id="barChart"></canvas></div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <div class="panel-title">Proporsi Kategori Emosi</div>
+              <div class="panel-sub">Doughnut Chart</div>
+            </div>
+            <div class="panel-body">
+              <div class="chart-box"><canvas id="pieChart"></canvas></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Global Top Keywords -->
+        <div class="kw-bar">
+          <span class="kw-bar-title">Kata Kunci Dominan:</span>
+          <div class="kw-list" id="csvTopKeywords"></div>
+        </div>
+
+        <!-- Preview Table -->
+        <div class="panel">
+          <div class="table-toolbar">
+            <div>
+              <div class="panel-title">Hasil Pengecekan per Baris</div>
+              <div class="panel-sub" id="tableCountInfo">Menampilkan 0 baris</div>
+            </div>
+            <div class="table-tools-right">
+              <input type="text" id="tableSearchInput" placeholder="Cari ulasan atau kata kunci..." />
+              <select id="tableLabelFilter">
+                <option value="">Semua Kategori</option>
+              </select>
+              <button type="button" class="btn btn-secondary" style="height: 38px;" id="exportCsvBtn">
+                Ekspor CSV
+              </button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Ulasan Produk</th>
+                  <th>Kategori Emosi</th>
+                  <th>Confidence</th>
+                  <th>Kata Kunci</th>
+                  <th>Kata</th>
+                </tr>
+              </thead>
+              <tbody id="csvTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const API_BASE = window.location.protocol === "file:" ? "http://127.0.0.1:8000" : "";
+
+    const LABEL_STYLES = {
+      "Positif (Senang)": { color: "#15803d", bg: "#f0fdf4", border: "#bbf7d0" },
+      "Sangat Positif (Suka)": { color: "#0f766e", bg: "#f0fdfa", border: "#99f6e4" },
+      "Marah": { color: "#b91c1c", bg: "#fef2f2", border: "#fecaca" },
+      "Kesal / Kecewa": { color: "#c2410c", bg: "#fff7ed", border: "#fed7aa" },
+      "Khawatir / Ragu": { color: "#a16207", bg: "#fefce8", border: "#fde68a" },
+      "Netral": { color: "#475569", bg: "#f8fafc", border: "#cbd5e1" },
+    };
+
+    function getLabelStyle(label) {
+      return LABEL_STYLES[label] || { color: "#1e3a8a", bg: "#eff4ff", border: "#c7d7fe" };
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function createBadgeHtml(label, large = false) {
+      const s = getLabelStyle(label);
+      const cls = large ? "label-tag label-tag-lg" : "label-tag";
+      return `
+        <span class="${cls}" style="color:${s.color};background:${s.bg};border-color:${s.border};">
+          <span class="label-dot" style="background:${s.color};"></span>
+          ${escapeHtml(label)}
+        </span>
+      `;
+    }
+
+    // ===== HEALTH CHECK & HOVER POPOVERS =====
+    async function checkHealth() {
+      const dot = document.getElementById("apiStatusDot");
+      const popStatus = document.getElementById("popModelStatus");
+      const popName = document.getElementById("popModelName");
+      const popDevice = document.getElementById("popModelDevice");
+      const popLink = document.getElementById("popModelLink");
+      const popDatasetFile = document.getElementById("popDatasetFile");
+      const popCorpusCount = document.getElementById("popCorpusCount");
+      const quickBtn = document.getElementById("tokopediaQuickBtn");
+
+      try {
+        const res = await fetch(`${API_BASE}/health`);
+        if (!res.ok) throw new Error("Server tidak merespons");
+        const data = await res.json();
+
+        dot.className = "status-dot ready";
+        popStatus.textContent = data.model_loaded ? "Aktif · Siap" : "Aktif";
+        if (data.model_name) {
+          popName.textContent = data.model_name;
+          popLink.href = data.model_url || "#";
+        }
+        if (data.device) {
+          popDevice.textContent = data.device.toUpperCase();
+        }
+        if (data.tokopedia_dataset_file) {
+          popDatasetFile.textContent = data.tokopedia_dataset_file;
+        }
+        if (data.tfidf_corpus_ready && data.tfidf_corpus_documents) {
+          popCorpusCount.textContent = `${Number(data.tfidf_corpus_documents).toLocaleString("id-ID")} ulasan unik`;
+        } else {
+          popCorpusCount.textContent = "Tidak tersedia";
+        }
+        if (data.tokopedia_dataset_available) {
+          quickBtn.classList.remove("hidden");
+        }
+      } catch (err) {
+        dot.className = "status-dot error";
+        popStatus.textContent = "Backend tidak terhubung";
+      }
+    }
+
+    // ===== TAB SWITCHING =====
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+          b.setAttribute("aria-selected", b === btn ? "true" : "false");
+        });
+        document.querySelectorAll(".tab-panel").forEach((panel) => {
+          panel.classList.toggle("active", panel.id === `tab-${target}`);
+        });
+      });
+    });
+
+    // ===== TAB 1: INPUT TEKS =====
+    const reviewInput = document.getElementById("reviewInput");
+    const inputCounter = document.getElementById("inputCounter");
+    const singleForm = document.getElementById("singleForm");
+    const singleError = document.getElementById("singleError");
+    const singleEmptyState = document.getElementById("singleEmptyState");
+    const singleResultWrap = document.getElementById("singleResultWrap");
+    const analyzeTextBtn = document.getElementById("analyzeTextBtn");
+
+    function updateCounter() {
+      const val = reviewInput.value.trim();
+      const words = val ? val.split(/\s+/).length : 0;
+      inputCounter.textContent = `${words} kata · ${reviewInput.value.length} karakter`;
+    }
+
+    reviewInput.addEventListener("input", updateCounter);
+    reviewInput.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        singleForm.requestSubmit();
+      }
+    });
+
+    document.querySelectorAll(".sample-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        reviewInput.value = btn.dataset.sample;
+        updateCounter();
+        singleError.classList.remove("show");
+      });
+    });
+
+    document.getElementById("clearTextBtn").addEventListener("click", () => {
+      reviewInput.value = "";
+      updateCounter();
+      singleError.classList.remove("show");
+      singleResultWrap.classList.add("hidden");
+      singleEmptyState.classList.remove("hidden");
+    });
+
+    function showError(el, msg) {
+      el.textContent = msg;
+      el.classList.add("show");
+    }
+
+    function setButtonLoading(btn, isLoading, labelText) {
+      btn.disabled = isLoading;
+      btn.innerHTML = isLoading
+        ? `<span class="spinner"></span><span>Memproses...</span>`
+        : `<span>${labelText}</span>`;
+    }
+
+    singleForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      singleError.classList.remove("show");
+
+      const text = reviewInput.value.trim();
+      if (!text) {
+        showError(singleError, "Harap masukkan teks ulasan terlebih dahulu.");
+        return;
+      }
+
+      setButtonLoading(analyzeTextBtn, true, "Analisis Ulasan");
+
+      try {
+        const res = await fetch(`${API_BASE}/predict-text`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal menganalisis ulasan.");
+        renderSingleResult(data);
+      } catch (err) {
+        showError(singleError, err.message || "Terjadi kesalahan koneksi ke server.");
+      } finally {
+        setButtonLoading(analyzeTextBtn, false, "Analisis Ulasan");
+      }
+    });
+
+    function renderSingleResult(data) {
+      document.getElementById("singleBadgeWrap").innerHTML = createBadgeHtml(data.predicted_label, true);
+      document.getElementById("singleConfidence").textContent = `${Number(data.confidence_score).toFixed(2)}%`;
+      document.getElementById("singleWordCount").textContent = `${data.word_count}`;
+      document.getElementById("singleCleanedText").textContent = data.cleaned_text || "-";
+
+      // All scores
+      const scoresWrap = document.getElementById("singleAllScores");
+      const entries = Object.entries(data.all_scores || {});
+      scoresWrap.innerHTML = entries
+        .map(([label, score], idx) => {
+          const s = getLabelStyle(label);
+          const pct = Math.max(0, Math.min(100, Number(score)));
+          return `
+            <div class="score-item">
+              <div class="score-head">
+                <span class="score-name ${idx === 0 ? "top" : ""}">${escapeHtml(label)}</span>
+                <span class="score-num">${pct.toFixed(2)}%</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width:${pct}%;background:${s.color};"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      // Keywords + TF-IDF
+      const kwLabel = document.getElementById("singleKeywordsLabel");
+      kwLabel.textContent =
+        data.tfidf_source === "korpus_tokopedia"
+          ? "Kata Kunci Pemicu (Corpus TF-IDF)"
+          : "Kata Kunci Pemicu (TF-IDF)";
+
+      const kwWrap = document.getElementById("singleKeywords");
+      const kwDetails = data.keyword_details || [];
+      if (kwDetails.length) {
+        kwWrap.innerHTML = kwDetails
+          .map(
+            (item) =>
+              `<span class="kw-item">${escapeHtml(item.term)}<span class="kw-score">${Number(item.tfidf_score).toFixed(3)}</span></span>`
+          )
+          .join("");
+      } else {
+        const keywords = data.keywords || [];
+        kwWrap.innerHTML = keywords.length
+          ? keywords.map((kw) => `<span class="kw-item">${escapeHtml(kw)}</span>`).join("")
+          : `<span class="panel-sub">Tidak ada kata kunci pemicu dominan.</span>`;
+      }
+
+      // Preprocessing steps
+      const stepsWrap = document.getElementById("singlePreprocessingSteps");
+      const steps = data.preprocessing_steps || {};
+      const stepDefs = [
+        { key: "tokenization", title: "1. Tokenisasi", cls: "token" },
+        { key: "case_folding", title: "2. Case Folding & Hapus Noise", cls: "token" },
+        { key: "slang_normalization", title: "3. Normalisasi Slang", cls: "token" },
+        { key: "filtering", title: "4. Filtering (Stopword Removal)", cls: "token" },
+        { key: "stemming", title: "5. Stemming (PySastrawi)", cls: "token stem" },
+      ];
+      stepsWrap.innerHTML = stepDefs
+        .map((def) => {
+          const toks = steps[def.key] || [];
+          const html = toks.length
+            ? toks.map((t) => `<span class="${def.cls}">${escapeHtml(t)}</span>`).join("")
+            : `<span class="panel-sub">-</span>`;
+          return `
+            <div class="step-row">
+              <div class="step-head">
+                <span class="step-name">${def.title}</span>
+                <span class="mono-meta">${toks.length} token</span>
+              </div>
+              <div class="token-wrap">${html}</div>
+            </div>
+          `;
+        })
+        .join("");
+
+      // Similar reviews (Cosine Similarity)
+      const simWrap = document.getElementById("singleSimilarReviews");
+      const sims = data.similar_reviews || [];
+      if (!sims.length) {
+        simWrap.innerHTML = `<div class="panel-sub">Tidak ditemukan ulasan dengan kemiripan TF-IDF yang signifikan.</div>`;
+      } else {
+        simWrap.innerHTML = sims
+          .map((item, idx) => {
+            const matchedHtml = (item.matched_terms || [])
+              .map((t) => `<span class="token stem">${escapeHtml(t)}</span>`)
+              .join("");
+            const metaParts = [];
+            if (item.rating) metaParts.push(`Rating ${item.rating}/5`);
+            if (item.category) metaParts.push(item.category);
+            return `
+              <div class="sim-item">
+                <div class="sim-top">
+                  <span class="sim-score">#${idx + 1} &middot; cos ${Number(item.similarity_score).toFixed(4)}</span>
+                  <span class="sim-meta">${escapeHtml(metaParts.join(" · "))}</span>
+                </div>
+                <div class="sim-quote">"${escapeHtml(item.text)}"</div>
+                ${item.product_name ? `<div class="sim-product" title="${escapeHtml(item.product_name)}">${escapeHtml(item.product_name)}</div>` : ""}
+                ${matchedHtml ? `<div class="token-wrap">${matchedHtml}</div>` : ""}
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      singleEmptyState.classList.add("hidden");
+      singleResultWrap.classList.remove("hidden");
+    }
+
+    // ===== TAB 2: UPLOAD CSV =====
+    const csvDropzone = document.getElementById("csvDropzone");
+    const csvFileInput = document.getElementById("csvFileInput");
+    const selectedFileName = document.getElementById("selectedFileName");
+    const csvForm = document.getElementById("csvForm");
+    const csvError = document.getElementById("csvError");
+    const analyzeCsvBtn = document.getElementById("analyzeCsvBtn");
+    const tokopediaQuickBtn = document.getElementById("tokopediaQuickBtn");
+    const csvResultsSection = document.getElementById("csvResultsSection");
+
+    let currentCsvData = null;
+    let barChartInstance = null;
+    let pieChartInstance = null;
+
+    function updateSelectedFile(file) {
+      if (!file) {
+        selectedFileName.classList.add("hidden");
+        selectedFileName.textContent = "";
+        return;
+      }
+      const sizeKb = (file.size / 1024).toFixed(1);
+      selectedFileName.textContent = `${file.name} (${sizeKb} KB)`;
+      selectedFileName.classList.remove("hidden");
+      csvError.classList.remove("show");
+    }
+
+    csvDropzone.addEventListener("click", () => csvFileInput.click());
+    csvFileInput.addEventListener("change", () => updateSelectedFile(csvFileInput.files[0]));
+
+    csvDropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      csvDropzone.classList.add("dragover");
+    });
+    csvDropzone.addEventListener("dragleave", () => csvDropzone.classList.remove("dragover"));
+    csvDropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      csvDropzone.classList.remove("dragover");
+      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        csvFileInput.files = e.dataTransfer.files;
+        updateSelectedFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    csvForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      csvError.classList.remove("show");
+
+      const file = csvFileInput.files[0];
+      if (!file) {
+        showError(csvError, "Harap pilih file .csv terlebih dahulu.");
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const colName = document.getElementById("columnNameInput").value.trim();
+      if (colName) formData.append("column_name", colName);
+
+      const maxRows = document.getElementById("maxRowsSelect").value;
+      if (maxRows) formData.append("max_rows", maxRows);
+
+      formData.append("sample_mode", document.getElementById("sampleModeSelect").value);
+
+      setButtonLoading(analyzeCsvBtn, true, "Analisis File CSV");
+
+      try {
+        const res = await fetch(`${API_BASE}/predict-csv`, {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal menganalisis file CSV.");
+        renderCsvResults(data);
+      } catch (err) {
+        showError(csvError, err.message || "Terjadi kesalahan saat mengunggah CSV.");
+      } finally {
+        setButtonLoading(analyzeCsvBtn, false, "Analisis File CSV");
+      }
+    });
+
+    tokopediaQuickBtn.addEventListener("click", async () => {
+      csvError.classList.remove("show");
+      setButtonLoading(tokopediaQuickBtn, true, "Uji Sampel Tokopedia (50 Berimbang)");
+
+      try {
+        const res = await fetch(`${API_BASE}/predict-tokopedia-sample`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ max_rows: 50, balanced: true }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal memuat sampel dataset Tokopedia.");
+        renderCsvResults(data);
+      } catch (err) {
+        showError(csvError, err.message || "Terjadi kesalahan koneksi.");
+      } finally {
+        setButtonLoading(tokopediaQuickBtn, false, "Uji Sampel Tokopedia (50 Berimbang)");
+      }
+    });
+
+    function renderCsvResults(data) {
+      currentCsvData = data;
+
+      document.getElementById("kpiTotal").textContent = data.processed_reviews.toLocaleString("id-ID");
+      document.getElementById("kpiTotalSub").textContent =
+        data.total_rows_in_file > data.sampled_rows
+          ? `Dari ${data.total_rows_in_file.toLocaleString("id-ID")} baris di file`
+          : `Baris kosong dilewati: ${data.skipped_empty}`;
+
+      document.getElementById("kpiAvgConf").textContent = `${Number(data.average_confidence).toFixed(2)}%`;
+      document.getElementById("kpiDominant").innerHTML = createBadgeHtml(data.dominant_label);
+      const domDist = data.distribution[data.dominant_label];
+      document.getElementById("kpiDominantSub").textContent = domDist
+        ? `${domDist.count} ulasan (${domDist.percentage}%)`
+        : "-";
+
+      document.getElementById("kpiColumn").textContent = data.detected_column;
+      document.getElementById("kpiFilename").textContent = data.filename || "-";
+
+      renderCharts(data.distribution || {});
+
+      const topKwWrap = document.getElementById("csvTopKeywords");
+      const topKeywords = data.top_keywords || [];
+      topKwWrap.innerHTML = topKeywords.length
+        ? topKeywords
+            .map(
+              (item) =>
+                `<span class="kw-item">${escapeHtml(item.keyword)}<span class="kw-score">${item.count}</span></span>`
+            )
+            .join("")
+        : `<span class="panel-sub">-</span>`;
+
+      const filterSelect = document.getElementById("tableLabelFilter");
+      const distLabels = Object.entries(data.distribution || {})
+        .filter(([, info]) => info.count > 0)
+        .map(([lbl, info]) => `<option value="${escapeHtml(lbl)}">${escapeHtml(lbl)} (${info.count})</option>`)
+        .join("");
+      filterSelect.innerHTML = `<option value="">Semua Kategori</option>${distLabels}`;
+      document.getElementById("tableSearchInput").value = "";
+
+      renderTableRows();
+      csvResultsSection.classList.remove("hidden");
+    }
+
+    function renderCharts(distribution) {
+      const labels = Object.keys(distribution);
+      const counts = labels.map((l) => distribution[l].count);
+      const percentages = labels.map((l) => distribution[l].percentage);
+      const colors = labels.map((l) => getLabelStyle(l).color);
+
+      if (barChartInstance) barChartInstance.destroy();
+      if (pieChartInstance) pieChartInstance.destroy();
+
+      Chart.defaults.font.family = '"IBM Plex Sans", -apple-system, sans-serif';
+      Chart.defaults.font.size = 13;
+      Chart.defaults.color = "#6b7280";
+
+      const barCtx = document.getElementById("barChart").getContext("2d");
+      barChartInstance = new Chart(barCtx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Jumlah Ulasan",
+              data: counts,
+              backgroundColor: colors,
+              borderRadius: 4,
+              maxBarThickness: 38,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => ` ${counts[ctx.dataIndex]} ulasan (${percentages[ctx.dataIndex]}%)`,
+              },
+            },
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: { precision: 0 },
+              grid: { color: "#f3f4f6" },
+              border: { display: false },
+            },
+            x: {
+              grid: { display: false },
+              border: { color: "#e5e7eb" },
+            },
+          },
+        },
+      });
+
+      const pieCtx = document.getElementById("pieChart").getContext("2d");
+      pieChartInstance = new Chart(pieCtx, {
+        type: "doughnut",
+        data: {
+          labels,
+          datasets: [
+            {
+              data: counts,
+              backgroundColor: colors,
+              borderWidth: 2,
+              borderColor: "#ffffff",
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: "62%",
+          plugins: {
+            legend: {
+              position: "right",
+              labels: { boxWidth: 11, boxHeight: 11, padding: 14, font: { size: 13 } },
+            },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => ` ${labels[ctx.dataIndex]}: ${counts[ctx.dataIndex]} (${percentages[ctx.dataIndex]}%)`,
+              },
+            },
+          },
+        },
+      });
+    }
+
+    function renderTableRows() {
+      if (!currentCsvData) return;
+      const query = document.getElementById("tableSearchInput").value.trim().toLowerCase();
+      const labelFilter = document.getElementById("tableLabelFilter").value;
+
+      const filtered = (currentCsvData.results || []).filter((row) => {
+        const matchLabel = !labelFilter || row.predicted_label === labelFilter;
+        const matchQuery =
+          !query ||
+          (row.original_text || "").toLowerCase().includes(query) ||
+          (row.cleaned_text || "").toLowerCase().includes(query) ||
+          (row.keywords || []).join(" ").toLowerCase().includes(query);
+        return matchLabel && matchQuery;
+      });
+
+      document.getElementById("tableCountInfo").textContent =
+        `Menampilkan ${filtered.length} dari ${currentCsvData.results.length} baris`;
+
+      const tbody = document.getElementById("csvTableBody");
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#6b7280;padding:24px;">Tidak ada ulasan yang cocok.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map((row) => {
+          const kwHtml = (row.keywords || [])
+            .map((kw) => `<span class="token">${escapeHtml(kw)}</span>`)
+            .join(" ");
+          const metaLine = row.rating
+            ? `<div class="cell-sub" style="margin-top:0;margin-bottom:3px;">Rating ${row.rating}/5 &middot; ${escapeHtml(row.category || "")}</div>`
+            : "";
+          return `
+            <tr>
+              <td class="cell-num">${row.row_number}</td>
+              <td class="cell-review">
+                ${metaLine}
+                <div>${escapeHtml(row.original_text)}</div>
+                <div class="cell-sub">Bersih: ${escapeHtml(row.cleaned_text)}</div>
+              </td>
+              <td>${createBadgeHtml(row.predicted_label)}</td>
+              <td class="cell-num">${Number(row.confidence_score).toFixed(2)}%</td>
+              <td><div class="token-wrap">${kwHtml || "-"}</div></td>
+              <td class="cell-num">${row.word_count}</td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    document.getElementById("tableSearchInput").addEventListener("input", renderTableRows);
+    document.getElementById("tableLabelFilter").addEventListener("change", renderTableRows);
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      if (!currentCsvData || !currentCsvData.results) return;
+      const headers = [
+        "row_number",
+        "original_text",
+        "cleaned_text",
+        "predicted_label",
+        "confidence_score",
+        "keywords",
+        "word_count",
+      ];
+      const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const lines = [headers.join(",")];
+      currentCsvData.results.forEach((r) => {
+        lines.push(
+          [
+            r.row_number,
+            csvEscape(r.original_text),
+            csvEscape(r.cleaned_text),
+            csvEscape(r.predicted_label),
+            r.confidence_score,
+            csvEscape((r.keywords || []).join("; ")),
+            r.word_count,
+          ].join(",")
+        );
+      });
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `hasil_emosi_${(currentCsvData.filename || "ulasan").replace(/\.csv$/i, "")}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    checkHealth();
+  </script>
+</body>
+</html>
