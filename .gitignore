@@ -1,0 +1,16 @@
+# Python virtual environments & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Local TF-IDF disk cache (otomatis dibuat ulang saat startup)
+.cache/
+
+# macOS & IDE metadata
+.DS_Store
+.vscode/
+.idea/
+*.log
